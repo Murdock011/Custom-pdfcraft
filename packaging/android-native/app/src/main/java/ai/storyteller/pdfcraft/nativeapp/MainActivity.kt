@@ -54,11 +54,11 @@ class MainActivity : GameActivity() {
         override fun run() {
             while (true) {
                 val line = nativeTakeRequest()
-                if (line.isEmpty()) break
+                if (line.isNullOrEmpty()) break
                 requests.add(line)
             }
             nextRequest()
-            nativeTakeClip().takeIf { it.isNotEmpty() }?.let { clipboard.setPrimaryClip(ClipData.newPlainText("PdfCraft", it.substring(1))) }
+            nativeTakeClip()?.takeIf { it.isNotEmpty() }?.let { clipboard.setPrimaryClip(ClipData.newPlainText("PdfCraft", it.substring(1))) }
             val want = nativeWantsKeyboard()
             if (want != keyboardShown) {
                 keyboardShown = want
@@ -303,7 +303,7 @@ class MainActivity : GameActivity() {
         nativeSyncSaved()
         while (true) {
             val line = nativeTakeRequest()
-            if (line.isEmpty()) break
+            if (line.isNullOrEmpty()) break
             requests.add(line)
         }
         nextRequest()
@@ -333,11 +333,11 @@ class MainActivity : GameActivity() {
     /** kind 0 commit, 1 composing text, 2 finish composing, 3 delete surrounding (a before, b after), 4 key (a = KeyEvent code). */
     private external fun nativeIme(kind: Int, text: String, a: Int, b: Int)
     private external fun nativeWantsKeyboard(): Boolean
-    private external fun nativeTakeRequest(): String
+    private external fun nativeTakeRequest(): String?
     private external fun nativePicked(id: Long, paths: String, uris: String, saving: Boolean)
     private external fun nativeIncoming(path: String, uri: String)
     private external fun nativeSyncSaved()
-    private external fun nativeTakeClip(): String
+    private external fun nativeTakeClip(): String?
     private external fun nativeClip(text: String)
     private external fun nativeSetNight(night: Boolean)
     private external fun nativeSetDensity(dpi: Int)
