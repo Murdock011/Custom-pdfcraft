@@ -122,10 +122,7 @@ pub extern "system" fn Java_ai_storyteller_pdfcraft_nativeapp_MainActivity_nativ
 /// The app is going to the background: copy saved files back to their documents now.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_ai_storyteller_pdfcraft_nativeapp_MainActivity_nativeSyncSaved<'local>(
-    _env: EnvUnowned<'local>,
-    _this: JObject<'local>,
-) {
+pub extern "system" fn Java_ai_storyteller_pdfcraft_nativeapp_MainActivity_nativeSyncSaved<'local>(_env: EnvUnowned<'local>, _this: JObject<'local>) {
     bridge::sync_saved();
 }
 
