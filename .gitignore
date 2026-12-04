@@ -10,3 +10,10 @@ plan/
 # A craft-fonts checkout used as the optional CRAFT_FONTS_DIR build input (CI and releases put it here).
 /craft-fonts
 .claude/
+
+# Custom PdfCraft Android: Gradle build output and the Rust libraries build-native.sh copies in
+/packaging/android-native/.gradle/
+/packaging/android-native/build/
+/packaging/android-native/app/build/
+/packaging/android-native/app/src/main/jniLibs/
+/packaging/android-native/local.properties
