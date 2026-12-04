@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <g transform="rotate(-6 216 216)" stroke="#0B0B0D" stroke-linejoin="round" stroke-linecap="round">
+    <!-- paper with folded corner -->
+    <path d="M138 96 H262 L302 136 V340 H138 Z" fill="#EEE8DC" stroke-width="10"/>
+    <path d="M262 96 V136 H302" fill="#EEE8DC" stroke-width="10"/>
+    <!-- Android head -->
+    <g transform="translate(200 176)">
+      <line x1="-22" y1="-34" x2="-32" y2="-52" stroke-width="7"/>
+      <line x1="22" y1="-34" x2="32" y2="-52" stroke-width="7"/>
+      <path d="M-46 0 A46 46 0 0 1 46 0 Z" fill="#35A854" stroke="none"/>
+      <circle cx="-18" cy="-17" r="6" fill="#0B0B0D" stroke="none"/>
+      <circle cx="18" cy="-17" r="6" fill="#0B0B0D" stroke="none"/>
+    </g>
+    <rect x="156" y="200" width="100" height="20" fill="#F5D547" stroke="none"/>
+    <line x1="162" y1="210" x2="250" y2="210" stroke-width="9"/>
+    <!-- PDF badge -->
+    <g transform="translate(103.5 122) scale(3.9)">
+      <rect x="3" y="34" width="56" height="23" rx="4" fill="#8A011E" stroke-width="2.6"/>
+      <g fill="none" stroke="#FFFFFF" stroke-width="3">
+        <path d="M13 50V41h5a3 3 0 0 1 0 6h-5"/>
+        <path d="M27 41v9h3a4.5 4.5 0 0 0 0-9z"/>
+        <path d="M42 50V41h8M42 45h6"/>
+      </g>
+    </g>
+  </g>
+</svg>

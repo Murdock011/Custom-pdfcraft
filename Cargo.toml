@@ -194,8 +194,13 @@ ecolor = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19
 emath = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
 epaint = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
 epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
-egui = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
-egui-winit = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
+# Custom PdfCraft Android: vendored egui and egui-winit (storytold/egui rev f502528) with the Android
+# keyboard patches carried over from Custom WordCraft; see vendor/*/LICENSE-NOTE.md.
+egui = { path = "vendor/egui" }
+egui-winit = { path = "vendor/egui-winit" }
+# Custom PdfCraft Android: arboard and rfd with Android backends; see vendor/*/LICENSE-NOTE.md.
+arboard = { path = "vendor/arboard" }
+rfd = { path = "vendor/rfd" }
 egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
 egui_glow = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
 egui_extras = { git = "https://github.com/storytold/egui.git", rev = "f5025284445ea19c35f746d96fc0b75468b3f560" }
@@ -210,3 +215,13 @@ vello_common = { path = "vendor/vello_common" }
 vello_cpu = { path = "vendor/vello_cpu" }
 
 # END port-kit framework patch
+
+# eframe comes from the storytold git source, which has its own egui and egui-winit. Point those at the
+# vendored copies too, so there is one egui and one egui-winit (with the Android keyboard patches).
+[patch."https://github.com/storytold/egui.git"]
+egui = { path = "vendor/egui" }
+egui-winit = { path = "vendor/egui-winit" }
+
+# Custom PdfCraft Android: craft-platform with an Android clipboard; see vendor/craft-platform/LICENSE-NOTE.md.
+[patch."https://github.com/storytold/craft-libs"]
+craft-platform = { path = "vendor/craft-platform" }
