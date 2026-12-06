@@ -171,14 +171,7 @@ fn bottom_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     if app.active.is_none() {
         // Home: open a document, or start from a tool.
         let tiles = [Tile { icon: "folder_open", label: "Open", selected: false, action: Action::Command("file.open") }, all_tools];
-        let ctx = ui.ctx().clone();
-        ui.horizontal(|ui| {
-            for tile in tiles {
-                if tile_button(ui, &tile) {
-                    run(app, &ctx, &tile.action);
-                }
-            }
-        });
+        tile_rows(app, ui, tiles);
         return;
     }
     let tiles = [
@@ -196,25 +189,42 @@ fn bottom_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         Tile { icon: "files", label: "Pages", selected: false, action: Action::Command("page.organize") },
         Tile { icon: "save", label: "Save", selected: false, action: Action::Command("file.save") },
     ];
+    tile_rows(app, ui, tiles);
+}
+
+/// The narrowest tile, in points: an icon with a short label under it.
+const TILE_WIDTH: f32 = 54.0;
+
+/// `tiles` in rows that fit the screen's width (a sideways scroll would take the finger's swipe
+/// from the tiles' buttons, so every tile stays in view).
+fn tile_rows<const N: usize>(app: &mut PdfCraftApp, ui: &mut egui::Ui, tiles: [Tile; N]) {
     let ctx = ui.ctx().clone();
-    egui::ScrollArea::horizontal().id_salt("phone-tools").show(ui, |ui| {
+    let per_row = ((ui.available_width() / TILE_WIDTH).floor() as usize).clamp(1, N.max(1));
+    let rows = N.div_ceil(per_row);
+    // Rows hold the same count, so the tiles line up in columns.
+    let per_row = N.div_ceil(rows.max(1));
+    let width = ui.available_width() / per_row as f32;
+    let spacing = ui.spacing().item_spacing.x;
+    for row in tiles.chunks(per_row) {
         ui.horizontal(|ui| {
-            for tile in tiles {
-                if tile_button(ui, &tile) {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for tile in row {
+                if tile_button(ui, tile, width) {
                     run(app, &ctx, &tile.action);
                 }
             }
         });
-    });
+    }
+    ui.spacing_mut().item_spacing.x = spacing;
 }
 
-fn tile_button(ui: &mut egui::Ui, tile: &Tile) -> bool {
+fn tile_button(ui: &mut egui::Ui, tile: &Tile, width: f32) -> bool {
     let label = tl!(tile.label);
     let mut clicked = false;
-    ui.allocate_ui_with_layout(egui::vec2(64.0, TOUCH + 22.0), egui::Layout::top_down(egui::Align::Center), |ui| {
-        ui.set_min_width(64.0);
+    ui.allocate_ui_with_layout(egui::vec2(width, TOUCH + 18.0), egui::Layout::top_down(egui::Align::Center), |ui| {
+        ui.set_min_width(width);
         clicked |= IconButton::new(IconId::new(tile.icon)).label(label).selected(tile.selected).show(ui).clicked();
-        clicked |= ui.add(egui::Label::new(egui::RichText::new(label).size(11.0)).sense(egui::Sense::click()).selectable(false)).clicked();
+        clicked |= ui.add(egui::Label::new(egui::RichText::new(label).size(11.0)).truncate().sense(egui::Sense::click()).selectable(false)).clicked();
     });
     clicked
 }
@@ -245,7 +255,7 @@ fn run(app: &mut PdfCraftApp, ctx: &egui::Context, action: &Action) {
 fn sheet(ctx: &egui::Context, id: &str, title: &str, rows: impl FnOnce(&mut egui::Ui) -> bool) -> bool {
     let screen = ctx.content_rect();
     let mut close = false;
-    egui::Area::new(egui::Id::new(("phone-sheet", id))).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
+    egui::Area::new(egui::Id::unique(("phone-sheet", id))).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
         let frame = egui::Frame::window(ui.style()).corner_radius(0.0).inner_margin(egui::Margin::symmetric(12, 8));
         frame.show(ui, |ui| {
             ui.set_min_size(screen.size() - egui::vec2(24.0, 16.0));
