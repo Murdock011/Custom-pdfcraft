@@ -14,7 +14,9 @@
 ## Status
 
 **Early work in progress. There is no app to download yet.** The port started on 4 December 2026.
-Screenshots and a download link will be added here when the first build runs on a phone.
+The first build starts on an Android emulator and opens PDFs, with the desktop interface. The
+phone layout comes next. Screenshots and a download link will be added here when it runs well on
+a phone.
 
 ## What this is
 
@@ -41,6 +43,14 @@ currently based on PdfCraft **0.23.2**.
 The built-in OCR stays. The external Tesseract OCR path, which starts a separate program, is turned
 off on Android.
 
+## What this fork adds
+
+- `apps/pdfcraft-android/`: the native Android host (Rust).
+- `packaging/android-native/`: the Gradle project, `build-native.sh` and the app icon
+  (`icon-source/`).
+- `vendor/`: egui, egui-winit, arboard, rfd and craft-platform with small Android patches. Each
+  has a `LICENSE-NOTE.md` that lists what changed and why.
+
 ## Download
 
 Builds will be on the [Releases page](https://github.com/Murdock011/custom-pdfcraft/releases),
@@ -49,13 +59,17 @@ Android APKs only, with no desktop builds.
 
 ## Building
 
-Needs the Android SDK and NDK 27, `cargo-ndk`, and the Rust Android targets. Build steps will be
-added with the Gradle project.
+Needs the Android SDK and NDK 27, `cargo-ndk`, and the Rust Android targets.
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk
+sh packaging/android-native/build-native.sh arm64-v8a      # phone
+sh packaging/android-native/build-native.sh x86_64         # emulator
 ```
+
+The debug APK is written to `packaging/android-native/app/build/outputs/apk/debug/`. A release
+build of the Rust library takes about 15 to 25 minutes on 4 cores.
 
 ## Credit and licence
 
