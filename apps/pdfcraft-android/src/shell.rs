@@ -107,6 +107,9 @@ impl eframe::App for Shell {
             }
         }
         raw.events.extend(self.ime_events());
+        // winit's Android backend does not report window focus, so egui would see an unfocused
+        // window and PdfCraft blocks input to unfocused windows. A drawing activity is in front.
+        raw.focused = true;
         raw.system_theme = Some(if bridge::NIGHT.load(Ordering::Relaxed) { egui::Theme::Dark } else { egui::Theme::Light });
         self.app.raw_input_hook(ctx, raw);
     }

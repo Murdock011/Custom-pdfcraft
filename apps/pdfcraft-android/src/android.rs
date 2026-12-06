@@ -30,15 +30,33 @@ fn android_main(app: AndroidApp) {
         "PdfCraft",
         options,
         Box::new(|cc| {
+            // The framework runtime (pointer arenas, commands, focus, toasts) that the desktop window
+            // installs: without it widgets draw but take no taps. One Android window, so no OS windows.
+            let spec = craft::ui::InstallSpec::new(craft::host::target::ShellInfo::default(), std::sync::Arc::new(craft::window::system::NoWindows));
+            craft::ui::shell::embed::install(&cc.egui_ctx, spec, &pdfcraft_ui_egui::fonts::ui_fonts(pdfcraft_ui_egui::i18n::Lang::EN))
+                .map_err(|error| format!("the runtime could not be installed: {error}"))?;
             let ctx = cc.egui_ctx.clone();
             let (intake, sender) = FileIntake::new(Wake::new(move || ctx.request_repaint()));
-            let app = pdfcraft_ui_egui::PdfCraftApp::with_intake(&cc.egui_ctx, intake);
+            let mut app = pdfcraft_ui_egui::PdfCraftApp::with_intake(&cc.egui_ctx, intake);
+            app.set_phone_layout(true);
+            if on_emulator() {
+                // A software-rendered emulator draws a frame in about a second, so a tap's press and
+                // release land in frames further apart than egui's click limit.
+                cc.egui_ctx.options_mut(|o| o.input_options.max_click_duration = 5.0);
+            }
             Ok(Box::new(crate::shell::Shell::new(app, sender)) as Box<dyn eframe::App>)
         }),
     );
     if let Err(e) = result {
         log::error!("eframe stopped: {e}");
     }
+}
+
+/// Whether this runs on the Android emulator (its kernel reports `ro.kernel.qemu` or `ro.boot.qemu`).
+fn on_emulator() -> bool {
+    ["ro.kernel.qemu", "ro.boot.qemu"]
+        .iter()
+        .any(|key| std::process::Command::new("getprop").arg(key).output().is_ok_and(|out| String::from_utf8_lossy(&out.stdout).trim() == "1"))
 }
 
 fn string(env: &mut EnvUnowned<'_>, s: &JString<'_>) -> String {

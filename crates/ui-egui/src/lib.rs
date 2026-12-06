@@ -55,8 +55,10 @@ pub use edit_text_ui::{CropMode, ImageSelection};
 mod editing;
 mod home;
 mod hotbar;
+// Custom PdfCraft Android: the phone layout.
 mod panels;
 pub mod panes;
+mod phone;
 pub mod tab_group;
 pub use print_ui::{
     DefaultPaperSource, DriverDialog, Handling as PrintHandling, OptionsSource, PrintDraft, PrinterPapersSource, PrinterSetup, PrinterSource,
@@ -696,6 +698,8 @@ pub struct PdfCraftApp {
     pub(crate) window_menu_bar: craft::ui::contract::Tracked<craft::menu::MenuBar>,
     /// The window title last sent to the platform.
     pub window_title: String,
+    /// Custom PdfCraft Android: the phone layout (`phone.rs`) in place of the desktop chrome.
+    pub(crate) phone: crate::phone::PhoneState,
     /// The web page's title last set: the window title, but always with the file's name.
     pub page_title: String,
     /// The UI control channel, when enabled (`--control`; off by default).

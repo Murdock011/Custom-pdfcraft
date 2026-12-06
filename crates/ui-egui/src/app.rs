@@ -495,6 +495,7 @@ impl PdfCraftApp {
             native_menu: None,
             window_menu_bar: Default::default(),
             window_title: String::new(),
+            phone: Default::default(),
             page_title: String::new(),
             control: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -905,7 +906,11 @@ impl PdfCraftApp {
         // PLAN: assumed chrome::shell(&mut PdfCraftApp, &mut egui::Ui), the AppShell pass: menu bar, tab strip, mode bar, window edges and captions (pdf-chrome-w10).
         // The shell's body is the dock, whose document panel draws the page area or what takes its place
         // (`side_panels::document_view`).
-        chrome::shell(self, ui);
+        if self.phone.on {
+            crate::phone::shell(self, ui);
+        } else {
+            chrome::shell(self, ui);
+        }
         // The keys the app reads itself, once the shell's pass has fired the commands and the tool host has taken
         // its tools' keys; leaving full screen is followed in this same pass.
         self.shortcuts(&ctx);

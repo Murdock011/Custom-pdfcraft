@@ -617,8 +617,12 @@ pub fn dock(app: &mut PdfCraftApp, ui: &mut Ui) {
     // in its tab (ISO 32000-2 Table 147); the tab strip stays, and F8 brings the rest back (`viewer_prefs`).
     let bare = app.full_screen_document() || app.hidden_interface().window_ui;
     let organizing = app.active_ids().and_then(|(index, _)| app.views.get(index)).is_some_and(|view| view.organize);
-    let toolbar = active && !app.hotbar_hidden() && !organizing && !expanded;
-    let anchor = rail_anchor(app);
+    // Custom PdfCraft Android: the phone's bottom bar takes the quick toolbar's place, and a side panel shows only
+    // when the user opened it from the phone's Panels list (no rail of panel icons beside the page, and a tool that
+    // opens its panel on the desktop leaves the page the screen).
+    let phone = app.phone.on;
+    let toolbar = active && !app.hotbar_hidden() && !organizing && !expanded && !phone;
+    let anchor = if phone { None } else { rail_anchor(app) };
     keep_toolbar_in_the_margin(app);
     fit_tools_to_window(app, ui);
     refresh_specs(app, ui);
@@ -642,7 +646,7 @@ pub fn dock(app: &mut PdfCraftApp, ui: &mut Ui) {
         PanelId::Toolbar => toolbar,
         _ if bare => false,
         PanelId::Tools => !read && !expanded,
-        _ => active && !expanded && listed(panel),
+        _ => active && !expanded && listed(panel) && (!phone || (app.phone.side_shown && open == Some(*panel))),
     };
     // The panels shown, as the set the dock keeps; its revision moves only when the set changes.
     let keep: BTreeSet<PanelKey> =

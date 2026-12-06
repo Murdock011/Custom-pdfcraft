@@ -174,6 +174,19 @@ incremental = false
 lto = "thin"
 codegen-units = 1
 
+# Custom PdfCraft Android: quick rebuilds for emulator and phone testing
+# (`cargo ndk ... build --profile android-dev`). Release APKs use `release`.
+[profile.android-dev]
+inherits = "release"
+lto = false
+codegen-units = 64
+incremental = true
+opt-level = 1
+
+[profile.android-dev.package."*"]
+opt-level = 2
+codegen-units = 16
+
 # Vendored, patched third-party crates (see vendor/README.md). Each patch is meant to go upstream.
 [workspace.metadata.cl]
 selection = ["pdfcraft", "pdfcraft-ui-egui", "pdfcraft-web"]
