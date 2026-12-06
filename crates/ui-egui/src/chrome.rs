@@ -57,7 +57,7 @@ pub(crate) fn shell(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
 
 /// The dock, under the veil that shows files held over the window. Files dropped on the window open as
 /// documents; the Combine files tab takes its own through its veil.
-fn window_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+pub(crate) fn window_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let mut dropped = None;
     let organize = app.active_ids().is_some_and(|(index, id)| {
         app.session.get(id).is_some_and(|doc| doc.allows_assembly()) && app.views.get(index).is_some_and(|view| view.organize)
