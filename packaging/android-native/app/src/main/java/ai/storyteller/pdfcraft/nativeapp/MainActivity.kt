@@ -209,8 +209,12 @@ class MainActivity : GameActivity() {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             // The native side gets touch positions in window pixels, not relative to the padded surface.
             nativeSetInsets(bars.left, bars.top)
+            v.post { reportSurfaceOrigin() }
             WindowInsetsCompat.CONSUMED
         }
+        // Windowed modes (Samsung DeX) can place the surface below more than the reported insets (caption
+        // bar, window frame): follow where the surface really is.
+        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> reportSurfaceOrigin() }
         imeView = ImeView()
         (content as FrameLayout).addView(imeView, FrameLayout.LayoutParams(1, 1))
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -258,6 +262,19 @@ class MainActivity : GameActivity() {
     }
 
     // GameActivity passes key events to the native side before the back dispatcher sees them.
+    /** Finds the surface view and tells the native side where its top-left corner is in the window. */
+    private fun reportSurfaceOrigin() {
+        fun find(v: View): android.view.SurfaceView? {
+            if (v is android.view.SurfaceView) return v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val sv = find(findViewById(android.R.id.content)) ?: return
+        val inWin = IntArray(2)
+        sv.getLocationInWindow(inWin)
+        if (sv.width > 0) nativeSetInsets(inWin[0], inWin[1])
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) back()
