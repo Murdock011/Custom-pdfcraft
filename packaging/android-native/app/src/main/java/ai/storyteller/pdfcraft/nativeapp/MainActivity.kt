@@ -1,5 +1,6 @@
 package ai.storyteller.pdfcraft.nativeapp
 
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -26,6 +27,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.androidgamesdk.GameActivity
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Hosts the native PdfCraft UI (Rust, egui; `apps/pdfcraft-android`) in a GameActivity.
@@ -41,6 +44,31 @@ class MainActivity : GameActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var imeView: ImeView
     private var keyboardShown = false
+    private var gpuDialogShown = false
+
+    private companion object {
+        /**
+         * Whether an activity in this process has started the native UI loop. The loop (eframe) can run only
+         * once per process, so a second activity (the system recreates MainActivity for a change it cannot be
+         * told to handle itself, such as a resource overlay or a theme colour change) hands over to
+         * [RestartActivity], which ends this process and starts a fresh one.
+         */
+        @Volatile
+        var nativeStarted = false
+
+        /** Copies in the cache older than this are removed at start-up (their links to the documents are gone). */
+        const val CACHE_KEEP_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** A second Back within this time leaves the app (the first one is Escape for PdfCraft). */
+        const val DOUBLE_BACK_MS = 1500L
+    }
+
+    /** This instance is the second one in the process: it only hands over to [RestartActivity] and finishes. */
+    private var restarting = false
+    private var lastBack = 0L
+
+    /** Copies saved files back to their documents, one at a time and off the main thread. */
+    private val writer = Executors.newSingleThreadExecutor()
 
     // ---------------------------------------------------------------------------------------
     // Requests from Rust (bridge.rs), one picker at a time
@@ -52,6 +80,18 @@ class MainActivity : GameActivity() {
 
     private val poll = object : Runnable {
         override fun run() {
+            if (!gpuDialogShown && nativeGpuFailed()) {
+                // The native side could not set up the GPU (see gpu_setup in android.rs). Say so instead of a blank screen.
+                gpuDialogShown = true
+                AlertDialog.Builder(this@MainActivity)
+                    .setMessage("This phone's graphics driver isn't supported (GPU init failed). Please report this.")
+                    .setCancelable(false)
+                    .setPositiveButton("Close") { _, _ ->
+                        finishAndRemoveTask()
+                        handler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
+                    }
+                    .show()
+            }
             while (true) {
                 val line = nativeTakeRequest()
                 if (line.isNullOrEmpty()) break
@@ -105,6 +145,7 @@ class MainActivity : GameActivity() {
                 kept.add(uri.toString())
             } catch (e: Exception) {
                 android.util.Log.w("pdfcraft", "open failed: $e")
+                android.widget.Toast.makeText(this, "Couldn't open ${displayName(uri)}: ${e.message ?: e}", android.widget.Toast.LENGTH_LONG).show()
             }
         }
         nativePicked(pickId, paths.joinToString("\n"), kept.joinToString("\n"), false)
@@ -149,16 +190,53 @@ class MainActivity : GameActivity() {
         }
     }
 
-    /** Copies a saved local file back to its document. */
+    /** Copies a saved local file back to its document, off the main thread. */
     private fun writeBack(uri: Uri, src: File) {
+        writer.execute { doWriteBack(uri, src) }
+    }
+
+    /**
+     * Takes a snapshot of the saved file first, so a change made while it is copied cannot tear the copy, then
+     * writes the snapshot over the document and checks that every byte arrived. Rust is told how it went: a
+     * failure is tried again a few times, and only a final failure is shown to the person.
+     */
+    private fun doWriteBack(uri: Uri, src: File) {
+        val snapshot = File(cacheDir, "write-${System.nanoTime()}.tmp")
+        var failure: Exception? = null
         try {
-            contentResolver.openOutputStream(uri, "wt")!!.use { out -> src.inputStream().use { it.copyTo(out) } }
+            src.inputStream().use { input -> snapshot.outputStream().use { input.copyTo(it) } }
+            val out = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.FileNotFoundException(uri.toString())
+            val copied = out.use { o -> snapshot.inputStream().use { it.copyTo(o) }.also { o.flush() } }
+            if (copied != snapshot.length()) throw java.io.IOException("only $copied of ${snapshot.length()} bytes were written")
         } catch (e: Exception) {
-            android.util.Log.w("pdfcraft", "write back to $uri failed: $e")
-            runOnUiThread {
-                android.widget.Toast.makeText(this, "Couldn't save to ${displayName(uri)}: ${e.message ?: e}. Use Save As.", android.widget.Toast.LENGTH_LONG).show()
+            failure = e
+        } finally {
+            snapshot.delete()
+        }
+        val err = failure
+        val retry = nativeWriteDone(uri.toString(), err == null)
+        if (err != null) {
+            android.util.Log.w("pdfcraft", "write back to $uri failed: $err")
+            if (!retry) runOnUiThread {
+                android.widget.Toast.makeText(this, "Couldn't save to ${displayName(uri)}: ${err.message ?: err}. Use Save As.", android.widget.Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    /** Waits (briefly) for the queued write-backs, so they end before the app is sent away. */
+    private fun flushWrites() {
+        try {
+            writer.submit {}.get(5, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            android.util.Log.w("pdfcraft", "write backs still running: $e")
+        }
+    }
+
+    /** Removes cached copies and temporary files left by earlier runs: their links to the documents are gone. */
+    private fun cleanCache() {
+        val old = System.currentTimeMillis() - CACHE_KEEP_MS
+        File(cacheDir, "docs").listFiles()?.filter { it.lastModified() < old }?.forEach { it.deleteRecursively() }
+        cacheDir.listFiles { f -> f.name.startsWith("write-") && f.name.endsWith(".tmp") }?.forEach { it.delete() }
     }
 
     /** A new folder for one document under the cache, so the copy keeps its own name. */
@@ -203,6 +281,16 @@ class MainActivity : GameActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (nativeStarted) {
+            // Recreated in a process whose UI loop already ran: restart the app. The old instance copied saved
+            // files back in onDestroy. The helper runs in its own process, so it outlives this one.
+            restarting = true
+            startActivity(Intent(this, RestartActivity::class.java).putExtra("pid", android.os.Process.myPid()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
+        nativeStarted = true
+        cleanCache()
         val content = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
@@ -221,7 +309,9 @@ class MainActivity : GameActivity() {
         nativeSetDensity(resources.configuration.densityDpi)
         handler.post(poll)
         // A restored instance (process death) must not reopen the document it was launched with.
-        if (savedInstanceState == null) handleIntent(intent)
+        // A launch from Recents hands over the intent that first started the task: that document was opened already.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) handleIntent(intent)
     }
 
     // singleTask: a document opened from another app while PdfCraft runs arrives here.
@@ -255,6 +345,15 @@ class MainActivity : GameActivity() {
      */
     private fun back() {
         nativeIme(4, "", KeyEvent.KEYCODE_ESCAPE, 0)
+        // PdfCraft cannot say whether Escape closed something, so a second Back soon after leaves the app
+        // (to the background: the process and the open document stay).
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastBack < DOUBLE_BACK_MS) {
+            lastBack = 0L
+            moveTaskToBack(true)
+        } else {
+            lastBack = now
+        }
     }
 
     // GameActivity passes key events to the native side before the back dispatcher sees them.
@@ -294,12 +393,22 @@ class MainActivity : GameActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) readClip()
+        if (!restarting && hasFocus) readClip()
     }
 
     // Android may stop a backgrounded process without warning: copy saved files back now.
     override fun onPause() {
         super.onPause()
+        if (!restarting) syncNow()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!restarting) syncNow()
+    }
+
+    /** Queues the write-backs of files saved since the last look, and waits for them to end. */
+    private fun syncNow() {
         nativeSyncSaved()
         while (true) {
             val line = nativeTakeRequest()
@@ -307,11 +416,24 @@ class MainActivity : GameActivity() {
             requests.add(line)
         }
         nextRequest()
+        flushWrites()
     }
 
     override fun onDestroy() {
+        if (restarting) {
+            // Nothing was set up in this instance; RestartActivity ends the process.
+            super.onDestroy()
+            return
+        }
+        syncNow()
+        // The UI loop ends with the activity and cannot start twice in one process. When the activity is
+        // finishing, end the process so the next launch is a cold start. When the system is only recreating
+        // it, keep the process: the new instance's onCreate hands over to RestartActivity. The kill runs on its
+        // own thread: super.onDestroy() can wait on the native loop.
+        if (isFinishing) Thread { android.os.Process.killProcess(android.os.Process.myPid()) }.start()
         clipboard.removePrimaryClipChangedListener(clipListener)
         handler.removeCallbacks(poll)
+        writer.shutdown()
         super.onDestroy()
     }
 
@@ -333,6 +455,8 @@ class MainActivity : GameActivity() {
     /** kind 0 commit, 1 composing text, 2 finish composing, 3 delete surrounding (a before, b after), 4 key (a = KeyEvent code). */
     private external fun nativeIme(kind: Int, text: String, a: Int, b: Int)
     private external fun nativeWantsKeyboard(): Boolean
+    private external fun nativeGpuFailed(): Boolean
+    private external fun nativeWriteDone(uri: String, ok: Boolean): Boolean
     private external fun nativeTakeRequest(): String?
     private external fun nativePicked(id: Long, paths: String, uris: String, saving: Boolean)
     private external fun nativeIncoming(path: String, uri: String)

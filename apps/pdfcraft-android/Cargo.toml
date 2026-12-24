@@ -28,6 +28,7 @@ craft = { workspace = true, features = ["platform"] }
 arboard = { version = "3.7", default-features = false }
 rfd = { workspace = true }
 android_logger = "0.15"
+pollster = "1"
 android-activity = { version = "0.6", features = ["game-activity"] }
 log = { workspace = true }
 jni = "0.22"

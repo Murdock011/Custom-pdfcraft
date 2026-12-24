@@ -23,6 +23,11 @@ pub static INSET_TOP: AtomicI32 = AtomicI32::new(0);
 pub static NIGHT: AtomicBool = AtomicBool::new(false);
 /// Whether egui wants text input (a text field has focus). Kotlin polls it for the soft keyboard.
 pub static WANTS_KEYBOARD: AtomicBool = AtomicBool::new(false);
+/// The GPU could not be set up (no adapter, or the window surface failed before the first frame). Kotlin
+/// shows a dialog for it (`nativeGpuFailed`).
+pub static GPU_FAILED: AtomicBool = AtomicBool::new(false);
+/// Whether eframe has run the first `ui` call, i.e. the window surface was set up (see `android::gpu_setup`).
+pub static UI_STARTED: AtomicBool = AtomicBool::new(false);
 
 static WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
@@ -185,7 +190,16 @@ struct Link {
     /// The local file's modification time when last in step with the document; `None` for a
     /// Save target not written yet.
     synced: Option<SystemTime>,
+    /// Write-backs of the current change that failed in a row.
+    failures: u32,
+    /// `sync_saved` calls to skip before this link is looked at again (the wait after a failed write).
+    wait: u32,
 }
+
+/// How many times a failed write-back is tried again before it waits for the next save.
+const MAX_RETRIES: u32 = 3;
+/// `sync_saved` calls to wait before a retry, per failure so far.
+const RETRY_WAIT: u32 = 3;
 
 static LINKS: Mutex<Option<HashMap<PathBuf, Link>>> = Mutex::new(None);
 
@@ -199,7 +213,7 @@ pub fn link(path: &Path, uri: &str, saving: bool) {
         return;
     }
     let synced = if saving { None } else { modified(path) };
-    lock(&LINKS).get_or_insert_with(HashMap::new).insert(path.to_path_buf(), Link { uri: uri.to_string(), synced });
+    lock(&LINKS).get_or_insert_with(HashMap::new).insert(path.to_path_buf(), Link { uri: uri.to_string(), synced, failures: 0, wait: 0 });
 }
 
 /// Queues a copy back to its document for each linked file that changed since it was last in
@@ -208,12 +222,39 @@ pub fn sync_saved() {
     let mut links = lock(&LINKS);
     let Some(links) = links.as_mut() else { return };
     for (path, link) in links.iter_mut() {
+        if link.wait > 0 {
+            link.wait -= 1;
+            continue;
+        }
         let Some(now) = modified(path) else { continue };
         if link.synced != Some(now) {
             link.synced = Some(now);
             request(format!("write\t{}\t{}", link.uri, path.display()));
         }
     }
+}
+
+/// Kotlin finished writing the local copy back to the document `uri`. After a failure the copy is
+/// queued again a few `sync_saved` calls later, up to `MAX_RETRIES` times; then it waits for the
+/// next save. Returns whether a retry is queued, so Kotlin tells the person only about a final failure.
+pub fn write_done(uri: &str, ok: bool) -> bool {
+    let mut links = lock(&LINKS);
+    let Some(links) = links.as_mut() else { return false };
+    let mut retry = false;
+    for link in links.values_mut().filter(|l| l.uri == uri) {
+        if ok {
+            link.failures = 0;
+        } else if link.failures < MAX_RETRIES {
+            link.failures += 1;
+            // Not in step with the document: the next `sync_saved` after the wait writes it again.
+            link.synced = None;
+            link.wait = RETRY_WAIT * link.failures;
+            retry = true;
+        } else {
+            link.failures = 0;
+        }
+    }
+    retry
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -299,6 +340,34 @@ mod tests {
         assert_eq!(take_request(), format!("write\tcontent://doc/1\t{}", file.display()));
         sync_saved();
         assert!(take_request().is_empty(), "written back once per change");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_failed_write_back_is_tried_again_a_few_times_then_waits() {
+        let _serial = lock(&SERIAL);
+        let dir = std::env::temp_dir().join(format!("pdfcraft-android-retry-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("r.pdf");
+        std::fs::write(&file, b"one").unwrap();
+        link(&file, "content://doc/retry", true);
+        sync_saved();
+        assert!(take_request().starts_with("write\tcontent://doc/retry\t"), "a new save target is written at once");
+        for failure in 1..=MAX_RETRIES {
+            assert!(write_done("content://doc/retry", false), "failure {failure} queues a retry");
+            for _ in 0..RETRY_WAIT * failure {
+                sync_saved();
+                assert!(take_request().is_empty(), "the retry waits");
+            }
+            sync_saved();
+            assert!(take_request().starts_with("write\tcontent://doc/retry\t"), "retry {failure}");
+        }
+        assert!(!write_done("content://doc/retry", false), "after the last retry the failure is final");
+        for _ in 0..10 {
+            sync_saved();
+        }
+        assert!(take_request().is_empty(), "nothing is written again until the file changes");
+        assert!(!write_done("content://doc/other", false), "an unknown document has nothing to retry");
         std::fs::remove_dir_all(&dir).ok();
     }
 
