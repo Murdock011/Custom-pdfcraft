@@ -6286,6 +6286,7 @@ dependencies = [
  "jni",
  "log",
  "pdfcraft-ui-egui",
+ "pollster 1.0.1",
  "rfd",
 ]
 

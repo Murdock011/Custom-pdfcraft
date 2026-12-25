@@ -121,6 +121,12 @@ impl eframe::App for Shell {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        bridge::UI_STARTED.store(true, Ordering::Relaxed);
+        // The GPU failed (a surface error before the first frame): close eframe. `android_main` then keeps the
+        // activity up for the driver dialog, without eframe.
+        if bridge::GPU_FAILED.load(Ordering::Relaxed) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         bridge::set_wake(move || ctx.request_repaint());
         self.app.ui(ui, frame);
         let wants = ui.ctx().output(|o| o.ime.is_some());

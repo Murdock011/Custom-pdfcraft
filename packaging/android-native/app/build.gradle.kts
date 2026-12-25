@@ -18,7 +18,25 @@ android {
         versionName = "0.1.0"
     }
 
+    // A fixed signing key keeps test builds installable over each other (no uninstall between builds). Set
+    // CRAFT_KEYSTORE (a path), CRAFT_KEYSTORE_PASSWORD and, if they differ, CRAFT_KEY_ALIAS and CRAFT_KEY_PASSWORD.
+    // Without them Gradle signs with its own debug key, which differs on every machine.
+    val craftKeystore = System.getenv("CRAFT_KEYSTORE")
+    if (craftKeystore != null) {
+        signingConfigs {
+            create("craft") {
+                storeFile = file(craftKeystore)
+                storePassword = System.getenv("CRAFT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CRAFT_KEY_ALIAS") ?: "craft"
+                keyPassword = System.getenv("CRAFT_KEY_PASSWORD") ?: System.getenv("CRAFT_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("craft")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
         }
